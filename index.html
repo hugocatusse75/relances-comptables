@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relances comptables</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:860px;margin:auto;padding:16px}
+input,button{font:inherit;padding:8px;margin:4px 4px 4px 0}
+table{width:100%;border-collapse:collapse;margin-top:16px}
+td,th{border-bottom:1px solid #ccc;padding:8px;text-align:left}
+.retard{color:#b00020}
+</style>
+</head>
+<body>
+<h1>Relances comptables</h1>
+<p>Les données restent dans ce navigateur. Pour les essais, utilisez des clients fictifs.</p>
+<form id="f">
+  <input id="client" placeholder="Client" required>
+  <input id="email" type="email" placeholder="E-mail" required>
+  <input id="doc" placeholder="Document attendu" required>
+  <label>Échéance <input id="date" type="date" required></label>
+  <button>Ajouter</button>
+</form>
+<table>
+  <thead><tr><th>Client</th><th>Document</th><th>Échéance</th><th>État</th><th>Actions</th></tr></thead>
+  <tbody id="liste"></tbody>
+</table>
+<script>
+const CLE = "relances";
+let items = [];
+try { items = JSON.parse(localStorage.getItem(CLE)) || []; } catch (e) {}
+
+function sauver() { try { localStorage.setItem(CLE, JSON.stringify(items)); } catch (e) {} }
+function aujourdhui() {
+  const d = new Date();
+  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+function dateFr(s) { return s.split("-").reverse().join("/"); }
+function lienMail(i) {
+  const sujet = "Relance : " + i.doc;
+  const corps = "Bonjour,\n\nSauf erreur de ma part, je n'ai pas encore reçu le document suivant : " + i.doc +
+    " (attendu le " + dateFr(i.date) + ").\nPouvez-vous me le transmettre dès que possible ?\n\nMerci,\nCordialement";
+  return "mailto:" + encodeURIComponent(i.email) + "?subject=" + encodeURIComponent(sujet) + "&body=" + encodeURIComponent(corps);
+}
+function bouton(texte, action) {
+  const b = document.createElement("button");
+  b.textContent = texte;
+  b.onclick = () => { action(); sauver(); afficher(); };
+  return b;
+}
+function afficher() {
+  const tbody = document.getElementById("liste");
+  tbody.replaceChildren();
+  items.sort((a, b) => a.date.localeCompare(b.date));
+  items.forEach(i => {
+    const retard = !i.recu && i.date < aujourdhui();
+    const tr = tbody.insertRow();
+    [i.client, i.doc, dateFr(i.date), i.recu ? "Reçu" : retard ? "En retard" : "En attente"]
+      .forEach(v => tr.insertCell().textContent = v);
+    if (retard) tr.className = "retard";
+    const c = tr.insertCell();
+    if (!i.recu) {
+      const a = document.createElement("a");
+      a.href = lienMail(i);
+      a.textContent = "Préparer le mail ";
+      c.append(a, bouton("Reçu", () => i.recu = true));
+    }
+    c.append(bouton("Supprimer", () => items.splice(items.indexOf(i), 1)));
+  });
+}
+document.getElementById("f").onsubmit = e => {
+  e.preventDefault();
+  const v = id => document.getElementById(id).value.trim();
+  items.push({ client: v("client"), email: v("email"), doc: v("doc"), date: v("date"), recu: false });
+  sauver(); afficher(); e.target.reset();
+};
+afficher();
+</script>
+</body>
+</html>
